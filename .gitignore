@@ -13,6 +13,7 @@
 
 # Code coverage profiles and other test artifacts
 *.out
+*.html
 coverage.html
 coverage.txt
 coverage.xml
@@ -28,6 +29,11 @@ go.work.sum
 
 # env file
 .env
+
+# Local CLI artifacts
+/build-sentry
+/build-sentry-report.html
+/dist/
 
 # Editor/IDE
 # .idea/

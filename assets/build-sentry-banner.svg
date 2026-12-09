@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="300" viewBox="0 0 1280 300" role="img" aria-labelledby="title desc">
+  <title id="title">BuildSentry</title>
+  <desc id="desc">Local-first Go security scanner. Find risks before the build ships.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101B34"/>
+      <stop offset="1" stop-color="#080D19"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7DD3FC"/>
+      <stop offset="1" stop-color="#4567E8"/>
+    </linearGradient>
+    <linearGradient id="scan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7DD3FC" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#7DD3FC" stop-opacity="0.7"/>
+      <stop offset="1" stop-color="#7DD3FC" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#9FB5E8" stroke-opacity=".055" stroke-width="1"/>
+    </pattern>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="300" rx="24" fill="url(#background)"/>
+  <rect width="1280" height="300" rx="24" fill="url(#grid)"/>
+  <circle cx="1100" cy="152" r="132" fill="#4567E8" fill-opacity=".12" filter="url(#glow)"/>
+  <circle cx="1100" cy="152" r="104" fill="none" stroke="#9AB0ED" stroke-opacity=".11"/>
+  <circle cx="1100" cy="152" r="78" fill="none" stroke="#9AB0ED" stroke-opacity=".13"/>
+  <circle cx="1100" cy="152" r="52" fill="none" stroke="#9AB0ED" stroke-opacity=".15"/>
+
+  <g transform="translate(76 67)">
+    <path d="M72 0 132 22v48c0 42-24 76-60 96C36 146 12 112 12 70V22L72 0Z" fill="url(#shield)" fill-opacity=".14" stroke="url(#shield)" stroke-width="3"/>
+    <path d="m45 83 18 18 38-41" fill="none" stroke="#C8F3FF" stroke-linecap="round" stroke-linejoin="round" stroke-width="9"/>
+    <path d="M22 119h100" stroke="url(#scan)" stroke-width="3"/>
+    <circle cx="121" cy="119" r="4" fill="#7DD3FC"/>
+  </g>
+
+  <text x="246" y="130" fill="#F6F8FF" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="58" font-weight="750" letter-spacing="-2.2">BuildSentry</text>
+  <text x="249" y="174" fill="#AAB8D3" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="20" font-weight="450">Local-first security scanning for Go</text>
+  <text x="249" y="224" fill="#7DD3FC" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="700" letter-spacing="2.2">FIND RISKS BEFORE THE BUILD SHIPS</text>
+
+  <g transform="translate(948 119)">
+    <rect width="174" height="38" rx="19" fill="#15233E" stroke="#344767"/>
+    <circle cx="20" cy="19" r="4" fill="#7DD3FC"/>
+    <text x="35" y="24" fill="#C5D1E6" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="650" letter-spacing="1.4">GO SECURITY</text>
+  </g>
+  <path d="M0 278h1280" stroke="#7DD3FC" stroke-opacity=".25"/>
+</svg>

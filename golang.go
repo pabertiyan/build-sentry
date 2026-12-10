@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"io/fs"
 	"math"
+	"os"
 	"path"
 	"path/filepath"
 	"sort"
@@ -13,7 +14,7 @@ import (
 	"strings"
 )
 
-const goRuleCount = 13
+const goRuleCount = 15
 
 var skippedDirectories = map[string]bool{
 	".git": true, ".next": true, "node_modules": true, "vendor": true,
@@ -55,6 +56,9 @@ func analyzeGo(root string) (int, []Finding, []ScanError, error) {
 			switch node := node.(type) {
 			case *ast.CallExpr:
 				assignments := requestFlowAt(flowScopes, node.Pos())
+				if finding, ok := missingHTTPListenerTimeoutFinding(node, imports, fset, filePath, root); ok {
+					findings = append(findings, finding)
+				}
 				queryArg, dynamicQuery := dynamicSQLArgument(node, imports, safeSQLSlicesAt(sqlScopes, node.Pos()))
 				if dynamicQuery || queryArgumentTainted(node, assignments) {
 					if !dynamicQuery {
@@ -65,7 +69,7 @@ func analyzeGo(root string) (int, []Finding, []ScanError, error) {
 				if command := shellCommandArgument(node, imports); command != nil && requestDataFlows(command, assignments, make(map[string]bool), 0) {
 					findings = append(findings, goFinding("BS-GO-CMD-001", "Dynamic shell command", "A value is passed to a shell through its -c option. If any part is untrusted, shell metacharacters may change the executed command.", SeverityHigh, ConfidenceMedium, []string{"A05:2025"}, []string{"CWE-78"}, fset, filePath, root, command, "Avoid invoking a shell for subprocesses; pass the executable and arguments separately."))
 				}
-				if sensitiveArg := sensitiveLogArgument(node, imports); sensitiveArg != nil {
+				if sensitiveArg := sensitiveLogArgument(node, imports, assignments); sensitiveArg != nil {
 					findings = append(findings, goFinding("BS-GO-LOG-001", "Possible sensitive value in logs", "A credential-like value is passed to a recognized logging function. Confirm it is redacted before it reaches logs.", SeverityMedium, ConfidenceLow, []string{"A09:2025"}, []string{"CWE-532"}, fset, filePath, root, sensitiveArg, "Avoid logging credentials or tokens; log a non-sensitive identifier or a redacted value."))
 				}
 				if weakHashCall(node, imports) {
@@ -108,6 +112,9 @@ func analyzeGo(root string) (int, []Finding, []ScanError, error) {
 				if finding, ok := missingHTTPTimeoutFinding(node, imports, fset, filePath, root); ok {
 					findings = append(findings, finding)
 				}
+				if finding, ok := missingHTTPClientTimeoutFinding(node, imports, fset, filePath, root); ok {
+					findings = append(findings, finding)
+				}
 			case *ast.SelectorExpr:
 				if node.Sel.Name == "UnsafeAllowNoneSignatureType" {
 					importPath := importsForSelector(node, imports)
@@ -144,6 +151,11 @@ func importedPackages(file *ast.File) map[string]string {
 			continue
 		}
 		name := path.Base(importPath)
+		if len(name) > 1 && name[0] == 'v' {
+			if _, err := strconv.Atoi(name[1:]); err == nil {
+				name = path.Base(path.Dir(importPath))
+			}
+		}
 		if spec.Name != nil {
 			name = spec.Name.Name
 		}
@@ -563,6 +575,32 @@ func missingHTTPTimeoutFinding(literal *ast.CompositeLit, imports map[string]str
 	return goFinding("BS-GO-HTTP-001", "HTTP server has no configured timeouts", "An http.Server literal sets none of its read or write timeouts. Slow clients may hold connections and resources for too long.", SeverityMedium, ConfidenceLow, []string{"A02:2025"}, []string{"CWE-400"}, fset, filePath, root, literal, "Set suitable ReadHeaderTimeout, ReadTimeout, WriteTimeout, and IdleTimeout values for the service."), true
 }
 
+func missingHTTPClientTimeoutFinding(literal *ast.CompositeLit, imports map[string]string, fset *token.FileSet, filePath, root string) (Finding, bool) {
+	typeName, ok := literal.Type.(*ast.SelectorExpr)
+	if !ok || typeName.Sel.Name != "Client" || importsForSelector(typeName, imports) != "net/http" {
+		return Finding{}, false
+	}
+	for _, element := range literal.Elts {
+		field, ok := element.(*ast.KeyValueExpr)
+		if !ok {
+			continue
+		}
+		name, ok := field.Key.(*ast.Ident)
+		if ok && name.Name == "Timeout" {
+			return Finding{}, false
+		}
+	}
+	return goFinding("BS-GO-HTTP-002", "HTTP client has no configured timeout", "An http.Client literal has no overall timeout. A request context or custom transport may still impose a limit; verify that every request is bounded.", SeverityMedium, ConfidenceLow, []string{"A02:2025"}, []string{"CWE-400"}, fset, filePath, root, literal, "Set a suitable http.Client.Timeout or ensure every request uses a deadline-bound context."), true
+}
+
+func missingHTTPListenerTimeoutFinding(call *ast.CallExpr, imports map[string]string, fset *token.FileSet, filePath, root string) (Finding, bool) {
+	selector, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || importsForSelector(selector, imports) != "net/http" || (selector.Sel.Name != "ListenAndServe" && selector.Sel.Name != "ListenAndServeTLS") {
+		return Finding{}, false
+	}
+	return goFinding("BS-GO-HTTP-003", "HTTP listener uses default server without timeouts", "http.ListenAndServe and ListenAndServeTLS use a default server that does not let this call configure read or write timeouts.", SeverityMedium, ConfidenceMedium, []string{"A02:2025"}, []string{"CWE-400"}, fset, filePath, root, call, "Create an http.Server with suitable ReadHeaderTimeout, ReadTimeout, WriteTimeout, and IdleTimeout values, then call its ListenAndServe method."), true
+}
+
 func ignoredErrorAssignment(assignment *ast.AssignStmt, imports map[string]string) bool {
 	if len(assignment.Rhs) != 1 {
 		return false
@@ -633,7 +671,7 @@ func knownErrorReturnCount(call *ast.CallExpr, imports map[string]string) int {
 	return 0
 }
 
-func sensitiveLogArgument(call *ast.CallExpr, imports map[string]string) ast.Expr {
+func sensitiveLogArgument(call *ast.CallExpr, imports map[string]string, assignments map[string][]ast.Expr) ast.Expr {
 	selector, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
 		return nil
@@ -651,20 +689,63 @@ func sensitiveLogArgument(call *ast.CallExpr, imports map[string]string) ast.Exp
 		return nil
 	}
 	for _, argument := range call.Args {
-		var sensitive ast.Expr
-		ast.Inspect(argument, func(node ast.Node) bool {
-			identifier, ok := node.(*ast.Ident)
-			if ok && sensitiveIdentifier(identifier.Name) {
-				sensitive = identifier
-				return false
-			}
-			return sensitive == nil
-		})
-		if sensitive != nil {
-			return sensitive
+		if sensitiveLogValue(argument, assignments, make(map[string]bool), 0) {
+			return argument
 		}
 	}
 	return nil
+}
+
+func sensitiveLogValue(expression ast.Expr, assignments map[string][]ast.Expr, resolving map[string]bool, depth int) bool {
+	if expression == nil || depth > 32 {
+		return false
+	}
+	found := false
+	ast.Inspect(expression, func(node ast.Node) bool {
+		if found {
+			return false
+		}
+		switch node := node.(type) {
+		case *ast.SelectorExpr:
+			if sensitiveIdentifier(node.Sel.Name) {
+				found = true
+			}
+			// A field access only logs the selected field, not every field on
+			// the receiver's struct (e.g. userCtx.UserID is safe).
+			return false
+		case *ast.BinaryExpr:
+			// A comparison commonly turns a secret into a safe presence/validity
+			// boolean (e.g. accessKey != ""). Do not trace the original value.
+			switch node.Op {
+			case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+				return false
+			}
+		case *ast.Ident:
+			if sensitiveIdentifier(node.Name) {
+				found = true
+				return false
+			}
+			if resolving[node.Name] {
+				return false
+			}
+			resolving[node.Name] = true
+			for _, value := range assignments[node.Name] {
+				switch value.(type) {
+				case *ast.Ident, *ast.SelectorExpr, *ast.CompositeLit:
+				default:
+					continue
+				}
+				if sensitiveLogValue(value, assignments, resolving, depth+1) {
+					found = true
+					break
+				}
+			}
+			delete(resolving, node.Name)
+			return false
+		}
+		return true
+	})
+	return found
 }
 
 func sensitiveIdentifier(name string) bool {
@@ -744,6 +825,9 @@ func hardcodedSecretFinding(key, value ast.Expr, fset *token.FileSet, filePath, 
 		title = "Likely hard-coded secret"
 		description = "A credential-like literal matches a recognizable secret format. Treat it as exposed until verified. The report omits the literal value."
 		recommendation = "Remove the credential from source and rotate it; removing it from the current file does not remove it from repository history."
+	}
+	if confidence == ConfidenceLow && strings.HasSuffix(filePath, "_test.go") {
+		return Finding{}, false
 	}
 	return goFinding("BS-GO-SECRET-001", title, description, severity, confidence, []string{"A07:2025"}, []string{"CWE-798"}, fset, filePath, root, key, recommendation), true
 }
@@ -894,7 +978,70 @@ func goFinding(ruleID, title, description string, severity Severity, confidence 
 		CWE:            cwe,
 		Location:       Location{Path: relativePath(root, filePath), StartLine: line},
 		Evidence:       "The analyzer matched a known source-code pattern at this location.",
+		Code:           sourceEvidence(filePath, line, ruleID),
+		Impact:         impactForRule(ruleID),
 		Recommendation: recommendation,
+	}
+}
+
+func sourceEvidence(filePath string, focusLine int, ruleID string) []CodeLine {
+	// Never copy a possible credential into the report itself.
+	if ruleID == "BS-GO-SECRET-001" {
+		return nil
+	}
+	source, err := os.ReadFile(filePath)
+	if err != nil {
+		return nil
+	}
+	lines := strings.Split(string(source), "\n")
+	if focusLine < 1 || focusLine > len(lines) {
+		return nil
+	}
+	first := focusLine - 2
+	if first < 1 {
+		first = 1
+	}
+	last := focusLine + 2
+	if last > len(lines) {
+		last = len(lines)
+	}
+	result := make([]CodeLine, 0, last-first+1)
+	for number := first; number <= last; number++ {
+		result = append(result, CodeLine{Number: number, Text: lines[number-1], Focus: number == focusLine})
+	}
+	return result
+}
+
+func impactForRule(ruleID string) string {
+	switch ruleID {
+	case "BS-GO-SQL-001":
+		return "If untrusted input can change the query structure, an attacker may read, alter, or delete database data and may bypass application checks."
+	case "BS-GO-CMD-001":
+		return "If untrusted input reaches the shell, an attacker may execute arbitrary commands with the service account's privileges."
+	case "BS-GO-LOG-001":
+		return "If the value is a live credential and logs are exposed, an attacker may reuse it to access the related account or service."
+	case "BS-GO-CRYPTO-001":
+		return "Where this hash protects security-sensitive data, collisions or weak resistance may let attackers forge values or undermine integrity checks."
+	case "BS-GO-SSRF-001":
+		return "If the destination is not restricted, an attacker may make the service contact internal systems or cloud metadata endpoints and expose their responses."
+	case "BS-GO-PATH-001":
+		return "If the resolved path can escape its intended directory, an attacker may read or overwrite files available to the service account."
+	case "BS-GO-FILE-001":
+		return "On a shared host, another local user may modify or read files that were intended to be restricted, potentially changing service behavior or exposing secrets."
+	case "BS-GO-ERR-001":
+		return "A failed operation may go unnoticed, leaving incomplete or inconsistent state and allowing later code to proceed as if it succeeded."
+	case "BS-GO-SECRET-001":
+		return "If the literal is a real credential, anyone who can access the repository or its history may use it to access the associated system."
+	case "BS-GO-HTTP-001", "BS-GO-HTTP-002", "BS-GO-HTTP-003":
+		return "A slow or unresponsive peer may hold connections and goroutines for too long, exhausting resources and making the service unavailable."
+	case "BS-GO-TLS-001":
+		return "An attacker able to intercept the connection may impersonate the peer, read traffic, or modify data in transit."
+	case "BS-GO-TLS-002":
+		return "A connection may negotiate obsolete cryptography that is more vulnerable to interception or downgrade attacks."
+	case "BS-GO-AUTH-001":
+		return "If unsigned tokens are accepted, an attacker may forge identity or privilege claims and impersonate users."
+	default:
+		return "The security consequence depends on whether the affected code path is reachable and exploitable in this application."
 	}
 }
 

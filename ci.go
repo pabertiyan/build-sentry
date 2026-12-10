@@ -205,7 +205,7 @@ func renderSARIF(report Report) ([]byte, error) {
 	for _, finding := range report.Findings {
 		result := sarifResult{
 			RuleID: finding.RuleID, RuleIndex: ruleIndex[finding.RuleID], Level: sarifLevel(finding.Severity),
-			Message: sarifMessage{Text: finding.Title + ": " + finding.Description},
+			Message: sarifMessage{Text: finding.Title + ": " + finding.Description + sarifFindingContext(finding)},
 			Locations: []sarifLocation{{PhysicalLocation: sarifPhysicalLocation{
 				ArtifactLocation: sarifArtifactLocation{URI: (&url.URL{Path: filepath.ToSlash(finding.Location.Path)}).String()},
 				Region:           sarifRegion{StartLine: finding.Location.StartLine},
@@ -226,6 +226,17 @@ func renderSARIF(report Report) ([]byte, error) {
 		Runs:    []sarifRun{{Tool: sarifTool{Driver: sarifDriver{Name: report.Scanner, SemanticVersion: report.Version, Rules: rules}}, Results: results, Invocations: []sarifInvocation{{ExecutionSuccessful: len(report.ScanErrors) == 0}}}},
 	}
 	return json.MarshalIndent(log, "", "  ")
+}
+
+func sarifFindingContext(finding Finding) string {
+	context := ""
+	if finding.Impact != "" {
+		context += " If left unfixed: " + finding.Impact
+	}
+	if finding.Recommendation != "" {
+		context += " Recommendation: " + finding.Recommendation
+	}
+	return context
 }
 
 func sarifLevel(severity Severity) string {

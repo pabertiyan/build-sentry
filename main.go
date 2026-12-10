@@ -359,10 +359,13 @@ var htmlReport = template.Must(template.New("report").Funcs(template.FuncMap{"re
     .charts-disclosure summary:focus-visible { outline:3px solid #4567e855; outline-offset:-3px }
     .charts-disclosure-content { padding:0 16px 16px }
     h2 { margin:0 0 12px; font-size:17px }
-    .finding { padding:16px 0; border-top:1px solid var(--line) }
-    .finding:first-of-type { border-top:0 }
+    .finding { margin:12px 0; padding:18px; border:1px solid var(--line); border-radius:13px; background:var(--surface) }
+    .finding:first-of-type { margin-top:0 }
     .finding-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:12px }
-    .finding h3 { margin:0; font-size:15px }
+    .finding-title { min-width:0 }
+    .finding h3 { margin:0; font-size:16px; line-height:1.35 }
+    .finding-path { display:block; margin-top:5px; color:var(--muted); font:11px ui-monospace,SFMono-Regular,Menlo,monospace; overflow-wrap:anywhere }
+    .finding-section-label { margin:14px 0 5px; color:var(--muted); font-size:10px; font-weight:800; letter-spacing:.08em; text-transform:uppercase }
     .badge { flex:0 0 auto; padding:3px 8px; border-radius:999px; color:#fff; font-size:10px; font-weight:800 }
     .severity-CRITICAL { background:#DC2626 }
     .severity-HIGH { background:#EA580C }
@@ -374,15 +377,24 @@ var htmlReport = template.Must(template.New("report").Funcs(template.FuncMap{"re
     .finding-meta span,.finding-meta code { padding:4px 7px; border:1px solid var(--line); border-radius:7px; background:#fbfcfe }
     .finding-meta a.reference-link { display:inline-flex; align-items:center; padding:4px 8px; border:1px solid #d8e2f0; border-radius:7px; color:#3155c8; background:#f5f8ff; font-size:11px; font-weight:650; line-height:1.35; text-decoration:none; white-space:nowrap }
     .finding-meta a.reference-link:hover { border-color:#9db3ef; background:#edf2ff; text-decoration:underline }
-    .finding p { margin:8px 0; color:#48556b; font-size:13px }
-    .finding pre { overflow:auto; padding:11px; border-radius:8px; color:#e5edff; background:#182235; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace }
-    .recommendation { padding:10px 12px; border-left:3px solid var(--blue); background:#f4f6ff }
+    .finding p { margin:7px 0; color:#48556b; font-size:13px }
+    .evidence { overflow:hidden; border:1px solid #27334a; border-radius:10px; background:#182235 }
+    .evidence-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 12px; border-bottom:1px solid #ffffff18; color:#c4cee0; font-size:11px }
+    .evidence-heading code { color:#aebfff; font-size:10px }
+    .code-evidence { overflow:auto; margin:0; padding:7px 0; color:#e5edff; font:12px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace; tab-size:4 }
+    .code-line { display:grid; grid-template-columns:48px minmax(max-content,1fr); min-width:100%; padding:0 12px 0 0; white-space:pre }
+    .code-line-focus { border-left:3px solid #7590ff; background:#34446c66 }
+    .code-line-number { padding-right:12px; color:#8592aa; text-align:right; user-select:none }
+    .code-line-focus .code-line-number { color:#c5d0ff; font-weight:800 }
+    .evidence-omitted { padding:11px 12px; border:1px solid #f0d99f; border-radius:9px; color:var(--amber); background:#fff9e9; font-size:12px }
+    .impact { padding:11px 13px; border:1px solid #f2dfbd; border-radius:9px; background:#fff9ef }
+    .recommendation { padding:11px 13px; border:1px solid #dfe5ff; border-radius:9px; background:#f6f7ff }
     .scan-errors { margin-top:16px; border-color:#f0d99f }
     .scan-errors li { margin:7px 0; color:var(--amber); font-size:12px }
     .empty { padding:28px 10px; color:var(--muted); text-align:center }
     footer { padding:18px 4px; color:var(--muted); font-size:12px }
     code { overflow-wrap:anywhere }
-    @media (max-width:640px) { main { margin:20px auto } header { padding:22px 20px } .summary { grid-template-columns:repeat(2,minmax(0,1fr)) } .charts,.coverage-list { grid-template-columns:1fr } .coverage-disclosure summary,.charts-disclosure summary { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px } .coverage-counts { grid-column:1; margin-left:0 } .coverage-disclosure summary::after,.charts-disclosure summary::after { grid-column:2; grid-row:1/3 } .severity-chart { justify-content:flex-start; gap:18px } .donut { width:132px; height:132px } .donut::before { width:88px; height:88px } }
+    @media (max-width:640px) { main { margin:20px auto } header { padding:22px 20px } .summary { grid-template-columns:repeat(2,minmax(0,1fr)) } .charts,.coverage-list { grid-template-columns:1fr } .coverage-disclosure summary,.charts-disclosure summary { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px } .coverage-counts { grid-column:1; margin-left:0; white-space:normal } .coverage-disclosure summary::after,.charts-disclosure summary::after { grid-column:2; grid-row:1/3 } .severity-chart { justify-content:flex-start; gap:18px } .donut { width:132px; height:132px } .donut::before { width:88px; height:88px } .finding { padding:14px } .finding-heading { gap:8px } .finding h3 { font-size:15px } .finding-meta { gap:5px } }
   </style>
 </head>
 <body>
@@ -413,7 +425,7 @@ var htmlReport = template.Must(template.New("report").Funcs(template.FuncMap{"re
   <section class="panel" style="margin-top:16px">
     <h2>Findings</h2>
     {{if .Findings}}
-      {{range .Findings}}<article class="finding"><div class="finding-heading"><h3>{{.Title}}</h3><div><span class="badge severity-{{.Severity}}">{{.Severity}}</span>{{if $.BaselineUsed}}{{if .Baseline}} <span class="badge badge-baseline">BASELINE</span>{{else}} <span class="badge severity-INFO">NEW</span>{{end}}{{end}}</div></div><p>{{.Description}}</p><div class="finding-meta"><code>{{.RuleID}}</code><span>Confidence: {{.Confidence}}</span><code>{{.Location.Path}}:{{.Location.StartLine}}{{if .Location.EndLine}}–{{.Location.EndLine}}{{end}}</code>{{if .Component}}<code>{{.Component}}@{{.InstalledVersion}}</code>{{end}}{{if .FixedVersion}}<span>Fixed in {{.FixedVersion}}</span>{{end}}{{range .OWASP}}<span>{{.}}</span>{{end}}{{range .CWE}}<span>{{.}}</span>{{end}}{{range .CVE}}<span>{{.}}</span>{{end}}{{range .References}}<a class="reference-link" href="{{.}}" target="_blank" rel="noopener noreferrer">{{referenceLabel .}}</a>{{end}}</div>{{if .Evidence}}<pre>{{.Evidence}}</pre>{{end}}{{if .Recommendation}}<p class="recommendation"><strong>Recommendation:</strong> {{.Recommendation}}</p>{{end}}</article>{{end}}
+      {{range .Findings}}<article class="finding"><div class="finding-heading"><div class="finding-title"><h3>{{.Title}}</h3><code class="finding-path">{{.Location.Path}}:{{.Location.StartLine}}{{if .Location.EndLine}}–{{.Location.EndLine}}{{end}}</code></div><div><span class="badge severity-{{.Severity}}">{{.Severity}}</span>{{if $.BaselineUsed}}{{if .Baseline}} <span class="badge badge-baseline">BASELINE</span>{{else}} <span class="badge severity-INFO">NEW</span>{{end}}{{end}}</div></div><div class="finding-meta"><code>{{.RuleID}}</code><span>Confidence: {{.Confidence}}</span>{{if .Component}}<code>{{.Component}}@{{.InstalledVersion}}</code>{{end}}{{if .FixedVersion}}<span>Fixed in {{.FixedVersion}}</span>{{end}}{{range .OWASP}}<span>{{.}}</span>{{end}}{{range .CWE}}<span>{{.}}</span>{{end}}{{range .CVE}}<span>{{.}}</span>{{end}}{{range .References}}<a class="reference-link" href="{{.}}" target="_blank" rel="noopener noreferrer">{{referenceLabel .}}</a>{{end}}</div><div class="finding-section-label">Why this was flagged</div><p>{{.Description}}</p>{{if .Code}}<div class="finding-section-label">Code context</div><div class="evidence"><div class="evidence-heading"><span>Source excerpt</span><code>{{.Location.Path}}</code></div><pre class="code-evidence"><code>{{range .Code}}<span class="code-line{{if .Focus}} code-line-focus{{end}}"><span class="code-line-number">{{.Number}}</span><span>{{.Text}}</span></span>{{end}}</code></pre></div>{{else if eq .RuleID "BS-GO-SECRET-001"}}<div class="finding-section-label">Code context</div><div class="evidence-omitted">Source excerpt hidden because it may contain a credential. Review the indicated file and line locally.</div>{{else if .Evidence}}<div class="finding-section-label">Evidence</div><p>{{.Evidence}}</p>{{end}}{{if .Impact}}<div class="finding-section-label">Potential impact</div><p class="impact">{{.Impact}}</p>{{end}}{{if .Recommendation}}<div class="finding-section-label">Suggested fix</div><p class="recommendation">{{.Recommendation}}</p>{{end}}</article>{{end}}
     {{else if eq .FilesAnalyzed 0}}<div class="empty">No Go files were analyzed, so no source-code conclusion can be drawn.</div>{{else}}<div class="empty">No findings matched the enabled rules. This is not proof that the target is secure.</div>{{end}}
   </section>
   {{$charts := charts .Findings}}

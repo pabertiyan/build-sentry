@@ -596,7 +596,8 @@ func dependencyFinding(root string, module goModule, vulnerability osvVulnerabil
 	return Finding{
 		RuleID: "BS-GO-DEP-001", Title: "Vulnerable Go dependency: " + title,
 		Description: description, Severity: severity, Confidence: ConfidenceHigh,
-		CVE: cves, CWE: vulnerability.DatabaseSpecific.CWEIDs,
+		Impact: "If left unfixed, the project continues to use a version listed as affected by this advisory. When the vulnerable behavior is reached, the consequence described by the advisory is: " + description,
+		CVE:    cves, CWE: vulnerability.DatabaseSpecific.CWEIDs,
 		Component: module.Name, InstalledVersion: module.Version, FixedVersion: fixedVersion,
 		References: references, Location: Location{Path: relativePath(root, "go.mod"), StartLine: module.Line},
 		Evidence:       module.Name + "@" + module.Version,

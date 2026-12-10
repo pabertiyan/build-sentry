@@ -52,7 +52,7 @@ type OWASPCoverageSummary struct {
 func owaspCoverage() []OWASPCoverage {
 	return []OWASPCoverage{
 		{Code: "A01:2025", Name: "Broken Access Control", Status: "PARTIAL", Rules: "SSRF, request path traversal, and permissive file modes", ReviewItems: []string{"Verify every protected route enforces authorization on the server.", "Verify tenant and resource ownership checks cannot be bypassed by changing identifiers."}},
-		{Code: "A02:2025", Name: "Security Misconfiguration", Status: "PARTIAL", Rules: "TLS verification/version and missing timeouts in http.Server literals", ReviewItems: []string{"Review CORS, security headers, server configs initialized outside literals, and production debug settings."}},
+		{Code: "A02:2025", Name: "Security Misconfiguration", Status: "PARTIAL", Rules: "TLS verification/version, missing server/client timeouts, and direct default HTTP listeners", ReviewItems: []string{"Review CORS, security headers, server configs initialized outside literals, request-context deadlines, and production debug settings."}},
 		{Code: "A03:2025", Name: "Software Supply Chain Failures", Status: "PARTIAL", Rules: "Go dependency versions checked against OSV", ReviewItems: []string{"Review CI workflow permissions, pinned third-party actions, artifact provenance, and release process."}},
 		{Code: "A04:2025", Name: "Cryptographic Failures", Status: "PARTIAL", Rules: "MD5/SHA-1 use", ReviewItems: []string{"Verify security-sensitive randomness uses crypto/rand, passwords use a password KDF, and keys have controlled storage and rotation."}},
 		{Code: "A05:2025", Name: "Injection", Status: "PARTIAL", Rules: "Dynamic SQL, shell commands, request-derived outbound URLs and file paths", ReviewItems: []string{"Review framework-specific template, LDAP, and other interpreter sinks that are outside the current Go rules."}},
@@ -99,7 +99,15 @@ type Finding struct {
 	Baseline         bool       `json:"baseline,omitempty"`
 	Location         Location   `json:"location"`
 	Evidence         string     `json:"evidence,omitempty"`
+	Code             []CodeLine `json:"code,omitempty"`
+	Impact           string     `json:"impact,omitempty"`
 	Recommendation   string     `json:"recommendation,omitempty"`
+}
+
+type CodeLine struct {
+	Number int    `json:"number"`
+	Text   string `json:"text"`
+	Focus  bool   `json:"focus"`
 }
 
 type Location struct {
